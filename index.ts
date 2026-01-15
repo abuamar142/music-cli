@@ -115,7 +115,7 @@ async function playAudio(videoUrl: string, duration: string): Promise<{ stoppedB
         }
       };
 
-      console.log('Press SPACE to pause/resume, ←/→ to seek 10s, ESC to stop playback\n');
+      console.log('Press SPACE to pause/resume, ←/→ to seek 10s, ESC to return to search\n');
 
       let currentTime = 0;
       let paused = false;
@@ -172,9 +172,12 @@ async function playAudio(videoUrl: string, duration: string): Promise<{ stoppedB
         }
 
         if (data[0] === 27 && data.length === 1) {
+          // Quit playback and return to the main search prompt (do not exit the program)
           sendCommand(['quit']);
           cleanup();
-          resolve({ stoppedByUser: true });
+          // Delay resolving slightly so the ESC keypress doesn't get propagated
+          // to the next prompt (which some prompt libraries interpret as abort).
+          setTimeout(() => resolve({ stoppedByUser: false }), 120);
         }
       };
 
