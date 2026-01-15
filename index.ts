@@ -22,6 +22,48 @@ interface VideoInfo {
   };
 }
 
+// Simple in-memory queue
+const queue: VideoInfo[] = [];
+
+async function showQueue(): Promise<void> {
+  if (queue.length === 0) {
+    console.log('\nNo items in queue\n');
+    return;
+  }
+
+  const choices = queue.map((v, i) => ({
+    name: `${i + 1}. ${v.title} - ${v.author.name} [${v.duration.timestamp}]`,
+    value: i,
+  }));
+  choices.push({ name: 'Back', value: -1 });
+
+  const idx = await select({ message: 'Queue:', choices });
+  if (idx === -1) return;
+
+  const video = queue[idx];
+  const action = await select({
+    message: `Selected: ${video.title}`,
+    choices: [
+      { name: 'Play now', value: 'play' },
+      { name: 'Remove from queue', value: 'remove' },
+      { name: 'Back', value: 'back' },
+    ],
+  });
+
+  if (action === 'play') {
+    queue.splice(idx, 1);
+    await playAudio(video.url, video.duration.timestamp);
+    // autoplay remaining queue
+    while (queue.length > 0) {
+      const next = queue.shift()!;
+      await playAudio(next.url, next.duration.timestamp);
+    }
+  } else if (action === 'remove') {
+    queue.splice(idx, 1);
+    console.log('\nRemoved from queue\n');
+  }
+}
+
 async function searchYouTube(query: string): Promise<VideoInfo[]> {
   try {
     const result = await ytSearch(query);
@@ -229,11 +271,17 @@ async function main() {
     try {
       // Get search query from user
       const query = await input({
-        message: 'Search for music:',
+        message: 'Search for music (type :queue to view queue):',
       });
 
       if (!query.trim()) {
         console.log('Please enter a search query\n');
+        continue;
+      }
+
+      // Special command to view queue
+      if (query.trim() === ':queue') {
+        await showQueue();
         continue;
       }
 
@@ -256,19 +304,56 @@ async function main() {
           value: video,
         }));
 
-        const selectedVideo = await select({
-          message: 'Select a track:',
-          choices,
+        const selectedVideo = await select({ message: 'Select a track:', choices });
+
+        const postAction = await select({
+          message: `Selected: ${selectedVideo.title}`,
+          choices: [
+            { name: 'Play now', value: 'play' },
+            { name: 'Add to queue', value: 'queue' },
+            { name: 'Back', value: 'back' },
+          ],
         });
+
+        if (postAction === 'queue') {
+          queue.push(selectedVideo);
+          console.log(`\n➕ Added to queue: ${selectedVideo.title}\n`);
+          // Let user choose whether to stay on same results or go back to search
+          const whereNext = await select({
+            message: 'After adding to queue, where next?',
+            choices: [
+              { name: 'Back to same results', value: 'results' },
+              { name: 'Search new keyword', value: 'search' },
+            ],
+          });
+          continueWithSameResults = whereNext === 'results';
+          continue;
+        }
+
+        if (postAction === 'back') {
+          continueWithSameResults = true;
+          continue;
+        }
 
         console.log(`\n▶️  Now playing: ${selectedVideo.title}\n`);
 
         // Play the selected video
         const { stoppedByUser } = await playAudio(selectedVideo.url, selectedVideo.duration.timestamp);
 
-        // If stopped by user (Esc), show the same results again
-        // If finished naturally, exit loop and ask for new search
-        continueWithSameResults = stoppedByUser;
+        // After a natural finish, autoplay queue if present
+        if (!stoppedByUser && queue.length > 0) {
+          while (queue.length > 0) {
+            const next = queue.shift()!;
+            console.log(`\n▶️  Now playing from queue: ${next.title}\n`);
+            const res = await playAudio(next.url, next.duration.timestamp);
+            if (res.stoppedByUser) break;
+          }
+          // if queue drained or user stopped, go back to search
+          continueWithSameResults = false;
+        } else {
+          // If stopped by user (we return to results), keep showing same results
+          continueWithSameResults = stoppedByUser;
+        }
       }
 
     } catch (error) {
