@@ -48,7 +48,14 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-function drawProgressBar(current: number, total: number) {
+let lastLineLength = 0;
+
+function padRight(s: string, len: number) {
+  if (s.length >= len) return s;
+  return s + ' '.repeat(len - s.length);
+}
+
+function drawProgressBar(current: number, total: number, status = '') {
   const barWidth = 40;
   const percentage = Math.min(current / total, 1);
   const filled = Math.floor(barWidth * percentage);
@@ -58,7 +65,13 @@ function drawProgressBar(current: number, total: number) {
   const timeDisplay = `${formatTime(current)} / ${formatTime(total)}`;
   const percentDisplay = `${Math.floor(percentage * 100)}%`;
 
-  process.stdout.write(`\r${bar} ${timeDisplay} ${percentDisplay}`);
+  const statusPart = status ? ` ${status}` : '';
+  const out = `\r${bar} ${timeDisplay} ${percentDisplay}${statusPart}`;
+
+  // Pad with spaces to clear previous longer output
+  const padded = padRight(out, lastLineLength || out.length);
+  process.stdout.write(padded);
+  lastLineLength = Math.max(lastLineLength, out.length);
 }
 
 async function playAudio(videoUrl: string, duration: string): Promise<{ stoppedByUser: boolean }> {
@@ -123,9 +136,9 @@ async function playAudio(videoUrl: string, duration: string): Promise<{ stoppedB
       const progressInterval = setInterval(() => {
         if (!paused) {
           currentTime++;
-          if (currentTime <= totalSeconds) {
-            drawProgressBar(currentTime, totalSeconds);
-          }
+        }
+        if (currentTime <= totalSeconds) {
+          drawProgressBar(currentTime, totalSeconds, paused ? '⏸️ Paused' : '');
         }
       }, 1000);
 
@@ -148,13 +161,13 @@ async function playAudio(videoUrl: string, duration: string): Promise<{ stoppedB
           if (code === 67) {
             sendCommand(['seek', 10, 'relative']);
             currentTime = Math.min(totalSeconds, currentTime + 10);
-            drawProgressBar(currentTime, totalSeconds);
+            drawProgressBar(currentTime, totalSeconds, paused ? '⏸️ Paused' : '');
             return;
           }
           if (code === 68) {
             sendCommand(['seek', -10, 'relative']);
             currentTime = Math.max(0, currentTime - 10);
-            drawProgressBar(currentTime, totalSeconds);
+            drawProgressBar(currentTime, totalSeconds, paused ? '⏸️ Paused' : '');
             return;
           }
         }
@@ -162,12 +175,8 @@ async function playAudio(videoUrl: string, duration: string): Promise<{ stoppedB
         if (data[0] === 32) {
           paused = !paused;
           sendCommand(['cycle', 'pause']);
-          if (paused) {
-            console.log('\n⏸️  Paused\n');
-          } else {
-            console.log('\n▶️  Resumed\n');
-          }
-          drawProgressBar(currentTime, totalSeconds);
+          const status = paused ? '⏸️ Paused' : '';
+          drawProgressBar(currentTime, totalSeconds, status);
           return;
         }
 
