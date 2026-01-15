@@ -94,12 +94,15 @@ async function playAudio(videoUrl: string, duration: string): Promise<{ stoppedB
       console.log('Press ESC to stop playback\n');
 
       let currentTime = 0;
+      let paused = false;
 
-      // Simple timer-based progress (updates every second)
+      // Simple timer-based progress (updates every second). Do not advance while paused.
       const progressInterval = setInterval(() => {
-        currentTime++;
-        if (currentTime <= totalSeconds) {
-          drawProgressBar(currentTime, totalSeconds);
+        if (!paused) {
+          currentTime++;
+          if (currentTime <= totalSeconds) {
+            drawProgressBar(currentTime, totalSeconds);
+          }
         }
       }, 1000);
 
@@ -115,6 +118,26 @@ async function playAudio(videoUrl: string, duration: string): Promise<{ stoppedB
       };
 
       const keyHandler = (data: Buffer) => {
+        // Spacebar (32) toggles pause/play
+        if (data[0] === 32) {
+          // Toggle local paused state and forward a 'p' to ffplay which toggles pause
+          paused = !paused;
+          try {
+            if (ffplay.stdin && !ffplay.stdin.destroyed) {
+              ffplay.stdin.write('p');
+            }
+          } catch (e) {
+            // ignore write errors
+          }
+          if (paused) {
+            console.log('\n⏸️  Paused\n');
+          } else {
+            console.log('\n▶️  Resumed\n');
+          }
+          drawProgressBar(currentTime, totalSeconds);
+          return;
+        }
+
         // Check for Esc key (code 27)
         if (data[0] === 27) {
           ffplay.kill();
