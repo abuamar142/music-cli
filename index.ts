@@ -215,54 +215,6 @@ async function main() {
 
   while (true) {
     try {
-      const query = await input({ message: 'Search for music:' });
-
-      if (!query.trim()) {
-        console.log('Please enter a search query\n');
-        continue;
-      }
-
-      console.log('\n🔍 Searching...\n');
-
-      const results = await searchYouTube(query);
-
-      if (results.length === 0) {
-        console.log('No results found\n');
-        continue;
-      }
-
-      let continueWithSameResults = true;
-      while (continueWithSameResults) {
-        const choices = results.map((video) => ({
-          name: `${video.title} - ${video.author.name} [${video.duration.timestamp}]`,
-          value: video,
-        }));
-
-        const selectedVideo = await select({ message: 'Select a track:', choices });
-
-        console.log(`\n▶️  Now playing: ${selectedVideo.title}\n`);
-
-        const { stoppedByUser } = await playAudio(selectedVideo.url, selectedVideo.duration.timestamp);
-
-        continueWithSameResults = stoppedByUser;
-      }
-
-    } catch (error) {
-      if (error instanceof Error && error.message.includes('User force closed')) {
-        console.log('\n👋 Goodbye!\n');
-        process.exit(0);
-      }
-      console.error('Error:', error);
-      console.log('\n');
-    }
-  }
-}
-
-async function main() {
-  console.log('🎵 YouTube Music Player\n');
-
-  while (true) {
-    try {
       // Get search query from user
       const query = await input({
         message: 'Search for music:',
